@@ -21,19 +21,20 @@ parser = argparse.ArgumentParser(
     description="Fixes user's provided code directories"
 )
 parser.add_argument("user_prompt", type=str, help="User prompt")
+parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 # Create args to access 'args.user_prompt'
 args = parser.parse_args()
+
+# A list of messages that is passed to the response
+messages = [
+    {"role": "user", "content": args.user_prompt},
+]
 
 
 # Get a response from the OpenRouter free model
 response = client.chat.completions.create(
     model="openrouter/free",
-    messages=[
-        {
-            "role": "user",
-            "content": args.user_prompt,
-        }
-    ],
+    messages=messages,
 )
 
 # Failed API request
@@ -41,8 +42,12 @@ if not response.usage:
     raise RuntimeError("Failed API request.")
 
 # Print response
-print(f"Prompt tokens: {response.usage.prompt_tokens}")
-print(f"Response tokens: {response.usage.completion_tokens}")
+# If verbose flag is set, show user prompt and tokens
+if args.verbose:
+    print(f"User prompt: {args.user_prompt}")
+    print(f"Prompt tokens: {response.usage.prompt_tokens}")
+    print(f"Response tokens: {response.usage.completion_tokens}")
+
 print("Response:")
 print(response.choices[0].message.content)
 
