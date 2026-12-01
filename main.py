@@ -2,6 +2,7 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 import argparse
+from prompts import system_prompt
 
 # Load API key from env
 load_dotenv()
@@ -27,6 +28,7 @@ args = parser.parse_args()
 
 # A list of messages that is passed to the response
 messages = [
+    {"role": "system", "content": system_prompt},
     {"role": "user", "content": args.user_prompt},
 ]
 
