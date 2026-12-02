@@ -1,70 +1,64 @@
-import os
-from dotenv import load_dotenv
-from openai import OpenAI
-import argparse
-from prompts import system_prompt
 from call_function import available_functions
 import json
+import sys
 from call_function import call_function
+from setup import setup
 
-# Load API key from env
-load_dotenv()
-api_key = os.environ.get("OPENROUTER_API_KEY")
-if api_key is None:
-    raise RuntimeError("OPENROUTER_API_KEY not found.")
+def main():
 
-# Create a client
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=api_key,
-)
+    # Return values from setup.py
+    client, messages, args = setup()
 
-# Create parser object, define accepted arguments
-parser = argparse.ArgumentParser(
-    prog="AI-agent",
-    description="Fixes user's provided code directories"
-)
-parser.add_argument("user_prompt", type=str, help="User prompt")
-parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
-# Create args to access 'args.user_prompt'
-args = parser.parse_args()
+    # Agent loop to get the whole conversation (assistant messages and tool results)
+    for _ in range(20):
 
-# A list of messages that is passed to the response
-messages = [
-    {"role": "system", "content": system_prompt},
-    {"role": "user", "content": args.user_prompt},
-]
+        # Get a response from the OpenRouter free model
+        # possible to call functions in available_functions
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=messages,
+            tools=available_functions
+        )
+        # Store the API response in variable
+        message = response.choices[0].message
 
+        # Failed API request
+        if not response.usage:
+            raise RuntimeError("Failed API request.")
 
-# Get a response from the OpenRouter free model
-# possible to call functions in available_functions
-response = client.chat.completions.create(
-    model="openrouter/free",
-    messages=messages,
-    tools=available_functions
-)
+        # After each call, append model's message to the messages list
+        messages.append(message)
 
-# Failed API request
-if not response.usage:
-    raise RuntimeError("Failed API request.")
+        # Loop breaks when no tool_calls left
+        if not message.tool_calls:
+            print("Response:")
+            print(message.content)
+            break
 
-# If there are any tool_calls, print function name and arguments
-message = response.choices[0].message
+        # Handle tool calls from the LLM
+        for tool_call in message.tool_calls or []:
 
-for tool_call in message.tool_calls:
-    result_message = call_function(tool_call, verbose=args.verbose)
-    if len(result_message["content"]) == 0:
-        raise Exception("Content is empty.")
-    if args.verbose:
-        print(f"-> {result_message["content"]}")
+            result_message = call_function(tool_call, verbose=args.verbose)
+            messages.append(result_message)
+            if len(result_message["content"]) == 0:
+                raise Exception("Content is empty.")
+            if args.verbose:
+                print(f"-> {result_message["content"]}")
 
-# Print response
-# If verbose flag is set, show user prompt and tokens
-if args.verbose:
-    print(f"User prompt: {args.user_prompt}")
-    print(f"Prompt tokens: {response.usage.prompt_tokens}")
-    print(f"Response tokens: {response.usage.completion_tokens}")
+        # If verbose flag is set, print user prompt and tokens
+        if args.verbose:
+            print(f"User prompt: {args.user_prompt}")
+            print(f"Prompt tokens: {response.usage.prompt_tokens}")
+            print(f"Response tokens: {response.usage.completion_tokens}")
 
-print("Response:")
-print(response.choices[0].message.content)
+    # If the loop finished all 20 iterations without break   
+    else:
+        print("Error: Agent reached the iteration limit of 20 without a final response.")
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
+
+    
+
 
