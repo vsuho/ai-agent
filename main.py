@@ -5,6 +5,7 @@ import argparse
 from prompts import system_prompt
 from call_function import available_functions
 import json
+from call_function import call_function
 
 # Load API key from env
 load_dotenv()
@@ -51,8 +52,11 @@ if not response.usage:
 message = response.choices[0].message
 
 for tool_call in message.tool_calls:
-    function_args = json.loads(tool_call.function.arguments or "{}")
-    print(f"Calling function: {tool_call.function.name}({function_args})")
+    result_message = call_function(tool_call, verbose=args.verbose)
+    if len(result_message["content"]) == 0:
+        raise Exception("Content is empty.")
+    if args.verbose:
+        print(f"-> {result_message["content"]}")
 
 # Print response
 # If verbose flag is set, show user prompt and tokens
